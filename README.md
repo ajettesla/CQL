@@ -27,37 +27,21 @@ You will learn:
 Read these in order:
 
 1. [Index and learning path](INDEX.md)
-2. [Event model: repositories, tagged fields, and metadata](docs/00-foundations/01-event-model.md)
-3. [CQL syntax fundamentals](docs/00-foundations/02-cql-syntax.md)
-4. [Query execution and optimization](docs/00-foundations/03-query-execution.md)
-5. [Critical syntax differences: CQL vs SPL](docs/00-foundations/04-cql-vs-spl.md)
+2. [Complete single-file reference](CQL.md) — all 9 chapters, from foundations to dashboards
 
-Then continue through query writing, functions, threat hunting, joins, and dashboards.
+Then continue through CQL.md: foundations → syntax → functions → threat hunting → joins → dashboards → performance.
 
 ## Repository structure
 
 ```text
 .
-├── README.md
-├── INDEX.md
-├── ROADMAP.md
-├── CONTRIBUTING.md
-├── SOURCES.md
-├── docs/
-│   ├── 00-foundations/
-│   ├── 01-query-writing/
-│   ├── 02-functions/
-│   ├── 03-threat-hunting/
-│   ├── 04-joins-lookups/
-│   ├── 05-dashboards/
-│   └── 06-reference/
-└── labs/
-    ├── data/
-    ├── 01-syntax-fundamentals/
-    ├── 02-function-practice/
-    ├── 03-threat-hunting/
-    └── 04-dashboards/
+├── README.md        — Overview, structure, evidence standard, labs
+├── INDEX.md         — Complete table of contents (links into CQL.md)
+├── SOURCES.md       — Official references, community sources, MITRE ATT&CK
+└── CQL.md           — Complete single-file reference (all 9 chapters)
 ```
+
+> Note: This repository uses a single-file edition (`CQL.md`) rather than separate `docs/` files. All 9 chapters live in `CQL.md`; `INDEX.md` provides the navigable table of contents.
 
 ## CQL is not SPL — taught separately on purpose
 
@@ -75,6 +59,18 @@ CQL and SPL share pipe-based syntax, but the semantics, function names, and exec
 Do not mechanically translate SPL queries to CQL. Learn the CQL patterns natively.
 
 Official reference: [CrowdStrike Query Language](https://library.humio.com/data-analysis/crowdstrike-query-language.html)
+
+## Sister Repositories
+
+This repository is part of a three-repo detection-language series:
+
+| Repository | Language | Platform | Best for |
+|------------|----------|----------|----------|
+| [ajettesla/CQL](https://github.com/ajettesla/CQL) | CrowdStrike CQL | Falcon LogScale | Tag-filter queries, threat hunting, MITRE ATT&CK patterns |
+| [ajettesla/Spl](https://github.com/ajettesla/Spl) | Splunk SPL/SPL2 | Splunk Enterprise/Cloud | Command classification, SPL2 pipelines, SOC detections |
+| [ajettesla/yara-l-Guide](https://github.com/ajettesla/yara-l-Guide) | YARA-L 2.0 | Google SecOps | Detection rules, match/outcome/condition sections |
+
+See the [Common Detection Patterns](CQL.md#common-detection-patterns) section in `CQL.md` for side-by-side CQL / SPL / YARA-L translations of the same detection logic.
 
 ## Evidence standard
 
@@ -106,11 +102,11 @@ These categories are **not mutually exclusive**. A function's behavior can depen
 
 ## How to use the labs
 
-The repository includes synthetic datasets in `labs/data/` (JSON/CSV). They contain no real user, host, or production data.
+The repository includes synthetic datasets referenced in `CQL.md` (via `createEvents()` examples). They contain no real user, host, or production data.
 
 You can:
 
-1. Import the data into a test LogScale repository (via API or UI);
+1. Copy the `createEvents()` examples from `CQL.md` into a test LogScale repository;
 2. Run the CQL examples after changing the repository name;
 3. Compare the result count and fields;
 4. Inspect query performance in the LogScale UI;
