@@ -876,6 +876,15 @@ groupBy([User], function=count())
 ```
 
 ### `bucket()` — Time Bucketing
+
+**Why:** Group events into fixed time windows so you can count or aggregate per bucket instead of per event — essential for time-series detection and dashboards.
+
+**What:** `bucket(span=<time>, function=<agg>)` divides the timeline into fixed, non-overlapping windows and applies an aggregation to each window.
+
+**How:** Specify the span (1h, 5m, 1d) and one or more aggregation functions. Each bucket becomes one output row.
+
+**Skepticism:** Buckets are fixed — events exactly on a boundary go to one bucket only. Missed buckets (no events) produce no row, which can look like "zero count" but isn't explicitly zero. For detection rules, `bucket()` returns summary rows, not individual events — use `groupBy()` for rule logic.
+
 ```cql
 // Time buckets with aggregation
 #event_simpleName=ProcessRollup2
@@ -892,6 +901,15 @@ groupBy([User], function=count())
 ```
 
 ### `timeChart()` — Time Series Visualization → [§3.4.7](#347-timechart-time-series-visualization-)
+
+**Why:** Create time-series output optimized for dashboards — one row per time bucket with optional series breakdown (e.g., count by hour per process).
+
+**What:** `timeChart(span=<time>, function=<agg>, series=<field>)` produces time-bucketed results with an optional series dimension for multi-line charts.
+
+**How:** Specify span, aggregation function(s), and optionally a series field. Each bucket + series combination becomes one output row.
+
+**Skepticism:** `timeChart()` is designed for dashboards, not detection rules — it returns summary rows. For rules, use `groupBy()` + count. High-cardinality series fields produce many rows. Like `bucket()`, missed time buckets produce no row.
+
 ```cql
 // Time chart (optimized for dashboards)
 #event_simpleName=ProcessRollup2
