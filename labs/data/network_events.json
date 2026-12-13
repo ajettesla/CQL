@@ -1,0 +1,52 @@
+{
+  "events": [
+    {
+      "@timestamp": "2026-09-23T10:15:22Z",
+      "#event_simpleName": "NetworkConnectIP4",
+      "RemoteAddressIP4": "185.220.101.44",
+      "RemotePort": 443,
+      "LocalAddressIP4": "10.0.0.50",
+      "LocalPort": 49321,
+      "ComputerName": "WKS01",
+      "User": "admin",
+      "ImageFileName": "C:\\Windows\\System32\\svchost.exe",
+      "Protocol": "tcp"
+    },
+    {
+      "@timestamp": "2026-09-23T10:15:30Z",
+      "#event_simpleName": "NetworkConnectIP4",
+      "RemoteAddressIP4": "10.0.0.50",
+      "RemotePort": 445,
+      "LocalAddressIP4": "10.0.0.50",
+      "LocalPort": 49322,
+      "ComputerName": "WKS02",
+      "User": "service_account",
+      "ImageFileName": "C:\\Windows\\System32\\services.exe",
+      "Protocol": "tcp"
+    },
+    {
+      "@timestamp": "2026-09-23T10:16:00Z",
+      "#event_simpleName": "NetworkConnectIP4",
+      "RemoteAddressIP4": "203.0.113.5",
+      "RemotePort": 443,
+      "LocalAddressIP4": "10.0.0.99",
+      "LocalPort": 54321,
+      "ComputerName": "WKS03",
+      "User": "bob",
+      "ImageFileName": "C:\\Users\\bob\\AppData\\Local\\Temp\\malicious.exe",
+      "Protocol": "tcp"
+    },
+    {
+      "@timestamp": "2026-09-23T10:16:30Z",
+      "#event_simpleName": "NetworkConnectIP4",
+      "RemoteAddressIP4": "192.168.1.100",
+      "RemotePort": 445,
+      "LocalAddressIP4": "10.0.0.150",
+      "LocalPort": 49330,
+      "ComputerName": "FILESRV01",
+      "User": "administrator",
+      "ImageFileName": "C:\\Windows\\System32\\svchost.exe",
+      "Protocol": "tcp"
+    }
+  ]
+}

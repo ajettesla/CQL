@@ -1,0 +1,10 @@
+ip,hostname,owner,department
+10.0.0.50,WKS01,alice,IT
+10.0.0.10,WKS02,bob,Finance
+10.0.0.99,WKS03,bob,Sales
+10.0.1.50,WKS04,dave,HR
+10.0.1.60,WKS05,eve,Marketing
+10.0.1.70,WKS06,frank,Operations
+10.0.1.80,WKS07,grace,Engineering
+192.168.1.100,FILESRV01,charlie,IT
+192.168.1.200,PRDSVR01,frank,Operations

@@ -1,0 +1,40 @@
+{
+  "events": [
+    {
+      "@timestamp": "2026-09-23T10:15:22Z",
+      "#event_simpleName": "DnsRequest",
+      "QueryName": "malicious.example.com",
+      "dns_answers": ["185.220.101.44", "185.220.101.45"],
+      "ComputerName": "WKS01",
+      "User": "admin",
+      "ImageFileName": "C:\\Windows\\System32\\svchost.exe"
+    },
+    {
+      "@timestamp": "2026-09-23T10:15:30Z",
+      "#event_simpleName": "DnsRequest",
+      "QueryName": "google.com",
+      "dns_answers": ["142.250.190.46", "142.250.190.47"],
+      "ComputerName": "WKS01",
+      "User": "admin",
+      "ImageFileName": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+    },
+    {
+      "@timestamp": "2026-09-23T10:16:00Z",
+      "#event_simpleName": "DnsRequest",
+      "QueryName": "evil-domain.xyz",
+      "dns_answers": ["45.33.49.119", "45.33.49.120"],
+      "ComputerName": "WKS03",
+      "User": "bob",
+      "ImageFileName": "C:\\Users\\bob\\Downloads\\downloader.exe"
+    },
+    {
+      "@timestamp": "2026-09-23T10:16:30Z",
+      "#event_simpleName": "DnsRequest",
+      "QueryName": "microsoft.com",
+      "dns_answers": ["13.107.213.26", "13.107.213.59"],
+      "ComputerName": "WKS02",
+      "User": "bob",
+      "ImageFileName": "C:\\Windows\\System32\\svchost.exe"
+    }
+  ]
+}

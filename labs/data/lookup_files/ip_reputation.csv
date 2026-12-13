@@ -1,0 +1,7 @@
+ip,threat_type,confidence,source,last_seen
+185.220.101.44,C2,95,ThreatIntel,2026-09-23T10:15:00Z
+185.220.101.45,C2,90,ThreatIntel,2026-09-23T10:15:00Z
+45.33.49.119,Phishing,85,ThreatIntel,2026-09-23T10:15:00Z
+45.33.49.120,Phishing,80,ThreatIntel,2026-09-23T10:15:00Z
+10.0.1.10,Botnet,90,ThreatIntel,2026-09-23T10:15:00Z
+10.0.1.80,Botnet,80,ThreatIntel,2026-09-23T10:15:00Z
