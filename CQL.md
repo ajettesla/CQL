@@ -1865,6 +1865,123 @@ local_time := formatTime("%H:%M:%S", field=@timestamp, timezone="America/New_Yor
 
 **Official ref**: [formatTime() Function](https://library.humio.com/data-analysis/functions-formattime.html)
 
+### 3.7.8 `case { … }` 📈 — Conditional branching
+```cql
+// Multi-way branch: first matching condition wins
+case({
+  bytes > 1000000, "HIGH",
+  bytes > 100000, "MEDIUM",
+  1=1, "LOW"
+}, as=severity)
+```
+**Why**: Cleaner than nested `if()` when you have 3+ conditions. The final `1=1` acts as a default.
+**Skepticism**: If no condition matches and there's no default, the result is `null`. Always include a catch-all.
+
+---
+
+### 3.7.9 `coalesce` 🔄 — First non-null value
+```cql
+// Pick the first available username field
+coalesce(User, user_id, src_user, "unknown")
+```
+**Why**: Chains multiple fields together, returning the first one that isn't null.
+**Skepticism**: `coalesce()` skips `null` but NOT empty strings. If `User=""` and `user_id="admin"`, `coalesce(User, user_id)` returns `""`, not `"admin"`. Use `if(field="" OR isnull(field), alt, field)` for empty-or-null handling.
+
+---
+
+### 3.7.10 `transpose` 📊 — Swap rows and columns
+```cql
+// Convert rows to columns for dashboard display
+groupBy([User], function=count(), limit=10000)
+| transpose()
+```
+**Why**: Useful when you want rows as columns for certain dashboard widgets.
+**Skepticism**: Creates one column per unique row value. High-cardinality groupBy results produce many columns.
+
+---
+
+### 3.7.11 `selectFromMax` / `selectLast` 📊 — Pick value from max/min row
+```cql
+// Get the ComputerName from the event with the highest byte count
+selectFromMax(bytes, ComputerName)
+// Get the last event's CommandLine
+selectLast(@timestamp, CommandLine)
+```
+**Why**: Combines aggregation with field selection in one step — avoids separate groupBy + join.
+**Skepticism**: `selectFromMax`/`selectLast` are aggregation functions — use inside `groupBy()` or `stats()`, not as standalone filters.
+
+---
+
+### 3.7.12 `window()` 📊 — Time-windowed aggregation
+```cql
+// Count events per 5-minute window
+window(span=5m, function=count())
+```
+**Why**: Alternative to `bucket()` and `timeChart()` for time-binned aggregation.
+**Skepticism**: `window()` is an aggregation function — use inside `groupBy()` or `stats()`. Not a standalone filter.
+
+---
+
+### 3.7.13 `percentile` 📊 — Statistical percentile
+```cql
+// 95th percentile of byte counts per host
+groupBy([host], function=percentile(bytes, 95), limit=10000)
+```
+**Why**: Robust against outliers compared to `avg()`. Good for baseline/anomaly detection.
+**Skepticism**: Requires sufficient data points (10+) for meaningful results. Computationally more expensive than `avg()`.
+
+---
+
+### 3.7.14 `stdDev` 📊 — Standard deviation
+```cql
+// StdDev of bytes per host
+groupBy([host], function=stdDev(bytes), limit=10000)
+```
+**Why**: Measures variability — high stdDev with high avg suggests bursty traffic.
+**Skepticism**: Like `percentile`, needs sufficient samples. Excludes nulls/zeros depending on context.
+
+---
+
+### 3.7.15 `range()` 📊 — Min-to-max spread
+```cql
+// Range of bytes per host
+groupBy([host], function=range(bytes), limit=10000)
+```
+**Why**: Quick measure of spread — `max(bytes) - min(bytes)` in one function.
+**Skepticism**: Single extreme outlier dominates the range. Use with `stdDev` for fuller picture.
+
+---
+
+### 3.7.16 `wildcard()` 🔍 — Glob pattern matching
+```cql
+// Match hostnames starting with "web-"
+wildcard(host, "web-*")
+```
+**Why**: Simpler than `test(match(field, "regex"))` for simple glob patterns.
+**Skepticism**: Only supports `*` and `?` glob syntax — not full regex. Use `test(match())` for complex patterns.
+
+---
+
+### 3.7.17 `worldMap` 🌐 — Geospatial visualization
+```cql
+ipLocation(src_ip, as=geo)
+| worldMap(field=geo.country_code, value=count())
+```
+**Why**: Aggregate events by country for world map dashboards.
+**Skepticism**: Requires `ipLocation()` enrichment first. Country-level granularity only — no city-level precision.
+
+---
+
+### 3.7.18 `sankey` 📈 — Flow visualization
+```cql
+// Process parent → child flow
+#event_simpleName=ProcessRollup2
+| groupBy([ParentImageFileName, ImageFileName], function=count())
+| sankey(from=ParentImageFileName, to=ImageFileName, value=count())
+```
+**Why**: Visualizes flow between two entities — process trees, user→host transitions, IP→domain chains.
+**Skepticism**: Sankey diagrams become unreadable with >20-30 unique nodes. Filter to top-N before visualizing.
+
 ---
 
 ## 3.8 Quick Function Lookup Table
@@ -1905,6 +2022,18 @@ local_time := formatTime("%H:%M:%S", field=@timestamp, timezone="America/New_Yor
 | Sort | `sort(field, order=desc)` | 📈 |
 | Limit | `head(N)` / `tail(N)` | 📈 |
 | Format time | `formatTime("%Y-%m-%d", field=@timestamp)` | 📈 |
+| Conditional branch | `case({cond1, val1, cond2, val2, 1=1, default}, as=out)` | 📈 |
+| First non-null | `coalesce(f1, f2, f3, default)` | 🔄 |
+| Swap rows/cols | `transpose()` | 📊 |
+| Value from max row | `selectFromMax(bytes, field)` | 📊 |
+| Value from last row | `selectLast(@timestamp, field)` | 📊 |
+| Time window agg | `window(span=5m, function=count())` | 📊 |
+| Percentile | `percentile(bytes, 95)` | 📊 |
+| StdDev | `stdDev(bytes)` | 📊 |
+| Range | `range(bytes)` | 📊 |
+| Glob match | `wildcard(field, "web-*")` | 🔍 |
+| Geo map | `worldMap(field=country, value=count())` | 🌐 |
+| Flow diagram | `sankey(from=a, to=b, value=count())` | 📈 |
 
 ---
 
@@ -4008,7 +4137,562 @@ Detect large outbound data transfers.
 
 **Cross-platform note**: All three platforms support the same detection logic; the syntax differs. Start from the investigation question (what key, what time window, what threshold), then pick the pattern and translate to your platform's syntax.
 
-## Labs (Hands-On Practice)
+# Chapter 10 — Falcon Platform Context
+
+**Part:** IV — Detection & Hunting Patterns  
+**Type:** Concept
+
+**Why this exists:** Understanding where CQL fits in the broader CrowdStrike Falcon platform helps you write queries that work with your data pipeline, not against it. Knowing how events flow from sensor to repository lets you choose the right log source, time range, and fields for your detection.
+
+**What it is:** The data flow from CrowdStrike Falcon sensors through collectors into LogScale repositories, plus how Fusion correlation rules and the Falcon Data Replicator fit into the picture.
+
+**How to use it:** When writing a CQL query, first identify which repository holds your data (windows, linux, cloud, etc.), then confirm the parser normalizes the fields you need, then write your query against that repository.
+
+**What can go wrong:** Querying the wrong repository returns no results. Using a field that doesn't exist in your parser's schema returns empty values. Understanding the pipeline helps you avoid these mistakes.
+
+---
+
+## 10.1 Sensor to LogScale Data Flow
+
+```
+Falcon Sensor/Collector
+        │
+        ▼
+Falcon Cloud / Self-Hosted Ingest
+        │
+        ▼
+LogScale Repository (windows, linux, cloud, etc.)
+        │
+        ▼
+CQL Query (search-time)
+```
+
+**Sensor → Collector:** Falcon sensors (Windows, Linux, macOS) send events to CrowdStrike Cloud or a self-hosted collector.
+
+**Collector → LogScale:** Events are parsed and written to LogScale repositories based on event type and customer configuration.
+
+**LogScale → CQL:** You write CQL queries against repositories at search time. The query reads from segment files, not directly from sensors.
+
+---
+
+## 10.2 Falcon Data Replicator (FDR)
+
+FDR replicates Falcon event data from CrowdStrike Cloud into your own LogScale environment. This gives you:
+
+- Local control over data retention
+- Ability to combine Falcon data with other LogScale repositories
+- Offline analysis without egress costs
+
+**Skepticism:** FDR replication has latency. Data available in CrowdStrike Cloud may not yet be in your LogScale repository. Check replication lag when investigating recent incidents.
+
+---
+
+## 10.3 Fusion Correlation Rules
+
+CrowdStrike Fusion correlates events across sensors and generates detections. CQL queries can:
+
+- Search Fusion detection events in dedicated repositories
+- Enrich Fusion detections with additional context from raw event repositories
+- Build custom detections that complement Fusion's built-in rules
+
+**Skepticism:** Fusion detections and CQL rules operate independently. A Fusion alert doesn't automatically trigger a CQL rule, and vice versa. Use both layers for defense in depth.
+
+---
+
+## 10.4 Repository Mapping
+
+| Repository | Typical Contents | Common Use Cases |
+|------------|-----------------|------------------|
+| `windows` | Windows event logs (ProcessRollup2, etc.) | Process execution, authentication, registry changes |
+| `linux` | Linux audit logs | Process execution, file access, network connections |
+| `cloud` | Cloud audit logs (GCP, AWS, Azure) | Resource creation, IAM changes, storage access |
+| `falcon_detection` | Fusion detection events | Reviewing and enriching Fusion alerts |
+| `falcon_audit` | Falcon platform audit logs | User access, policy changes, sensor health |
+
+---
+
+# Chapter 11 — Falcon Event Catalog
+
+**Part:** IV — Detection & Hunting Patterns  
+**Type:** Reference
+
+**Why this exists:** Knowing which fields exist on each event type is essential for writing CQL. Guessing field names produces queries that compile but return nothing.
+
+**What it is:** A reference of common `event_simpleName` values with their key fields and sample events.
+
+**How to use it:** When writing a detection, first identify the event type(s) you need, then check this catalog for the correct field names.
+
+**What can go wrong:** Field names vary by parser version and CrowdStrike release. Always verify against your actual events before deploying a detection.
+
+---
+
+## 11.1 ProcessRollup2
+
+**Description:** Process execution events from Falcon sensor.
+
+**Key Fields:**
+- `ImageFileName` — Full path to the executed image
+- `CommandLine` — Full command line
+- `ComputerName` — Hostname
+- `User` — User account
+- `ProcessId` — Process ID
+- `ParentProcessId` — Parent process ID
+- `ParentImageFileName` — Parent image path
+- `CommandLine` — Full command line
+- `SHA256HashData` — SHA256 hash of the image
+
+**Sample Event:**
+```json
+{
+  "@timestamp": "2026-09-23T10:15:22Z",
+  "#event_simpleName": "ProcessRollup2",
+  "ImageFileName": "C:\\Windows\\System32\\powershell.exe",
+  "CommandLine": "powershell -enc ABC123",
+  "ComputerName": "WKS01",
+  "User": "DOMAIN\\admin",
+  "ProcessId": 4567,
+  "ParentProcessId": 1234,
+  "ParentImageFileName": "C:\\Windows\\System32\\services.exe",
+  "SHA256HashData": "a1b2c3d4e5f6..."
+}
+```
+
+---
+
+## 11.2 NetworkConnectIP4
+
+**Description:** Network connection events.
+
+**Key Fields:**
+- `RemoteAddressIP4` — Destination IP
+- `RemotePort` — Destination port
+- `LocalAddressIP4` — Source IP
+- `LocalPort` — Source port
+- `ComputerName` — Hostname
+- `User` — User account
+- `ImageFileName` — Process that initiated the connection
+- `Protocol` — TCP/UDP
+
+**Sample Event:**
+```json
+{
+  "@timestamp": "2026-09-23T10:15:22Z",
+  "#event_simpleName": "NetworkConnectIP4",
+  "RemoteAddressIP4": "185.220.101.44",
+  "RemotePort": 443,
+  "LocalAddressIP4": "10.0.1.50",
+  "LocalPort": 49152,
+  "ComputerName": "WKS01",
+  "User": "DOMAIN\\admin",
+  "ImageFileName": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "Protocol": "tcp"
+}
+```
+
+---
+
+## 11.3 DnsRequest
+
+**Description:** DNS query events.
+
+**Key Fields:**
+- `QueryName` — Domain being queried
+- `dns_answers[]` — Array of resolved IP addresses
+- `ComputerName` — Hostname
+- `User` — User account
+- `ImageFileName` — Process that initiated the query
+
+**Sample Event:**
+```json
+{
+  "@timestamp": "2026-09-23T10:15:22Z",
+  "#event_simpleName": "DnsRequest",
+  "QueryName": "malicious.example.com",
+  "dns_answers": ["185.220.101.44", "185.220.101.45"],
+  "ComputerName": "WKS01",
+  "User": "DOMAIN\\admin",
+  "ImageFileName": "C:\\Windows\\System32\\svchost.exe"
+}
+```
+
+---
+
+## 11.4 UserLogon
+
+**Description:** User authentication events.
+
+**Key Fields:**
+- `User` — User account
+- `ComputerName` — Hostname
+- `src_ip` — Source IP address
+- `action` — Logon action (success, failure)
+- `LogonType` — Windows logon type
+
+**Sample Event:**
+```json
+{
+  "@timestamp": "2026-09-23T10:15:22Z",
+  "#event_simpleName": "UserLogon",
+  "User": "DOMAIN\\admin",
+  "ComputerName": "WKS01",
+  "src_ip": "10.0.1.10",
+  "action": "success",
+  "LogonType": 3
+}
+```
+
+---
+
+## 11.5 Registry Events (RegistryValueSet, RegistryKeySet)
+
+**Description:** Registry modification events.
+
+**Key Fields:**
+- `TargetObject` — Registry key path
+- `Details` — Value name and data
+- `ComputerName` — Hostname
+- `User` — User account
+- `ImageFileName` — Process that made the change
+
+**Sample Event:**
+```json
+{
+  "@timestamp": "2026-09-23T10:15:22Z",
+  "#event_simpleName": "RegistryValueSet",
+  "TargetObject": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+  "Details": "malicious = C:\\Temp\\evil.exe",
+  "ComputerName": "WKS01",
+  "User": "DOMAIN\\admin",
+  "ImageFileName": "C:\\Windows\\System32\\regedit.exe"
+}
+```
+
+---
+
+## 11.6 File Events (FileCreate, FileModify)
+
+**Description:** File creation and modification events.
+
+**Key Fields:**
+- `TargetFilename` — Full file path
+- `ComputerName` — Hostname
+- `User` — User account
+- `ImageFileName` — Process that created/modified the file
+- `SHA256HashData` — File hash
+
+**Sample Event:**
+```json
+{
+  "@timestamp": "2026-09-23T10:15:22Z",
+  "#event_simpleName": "FileCreate",
+  "TargetFilename": "C:\\Users\\admin\\Downloads\\evil.exe",
+  "ComputerName": "WKS01",
+  "User": "DOMAIN\\admin",
+  "ImageFileName": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "SHA256HashData": "a1b2c3d4e5f6..."
+}
+```
+
+---
+
+## 11.7 ASEP Events (AutorunsScheduledTask, etc.)
+
+**Description:** Auto-start extensibility point events (scheduled tasks, services, etc.).
+
+**Key Fields:**
+- `TargetObject` — Task or service name
+- `Details` — Command or path
+- `ComputerName` — Hostname
+- `User` — User account
+
+**Sample Event:**
+```json
+{
+  "@timestamp": "2026-09-23T10:15:22Z",
+  "#event_simpleName": "AutorunsScheduledTask",
+  "TargetObject": "\\Microsoft\\Windows\\Update\\ScheduledTask",
+  "Details": "C:\\Windows\\System32\\evil.exe",
+  "ComputerName": "WKS01",
+  "User": "DOMAIN\\admin"
+}
+```
+
+---
+
+# Chapter 12 — Getting Data In and Parsing
+
+**Part:** IV — Detection & Hunting Patterns  
+**Type:** Procedure
+
+**Why this exists:** You can't write CQL against data that hasn't been ingested and parsed correctly. Understanding how data gets into LogScale helps you troubleshoot missing events and choose the right fields.
+
+**What it is:** Ingestion options, parser structure, timestamp handling, field naming conventions, and testing parsers against sample data.
+
+**How to use it:** When a field is missing from your query results, check whether it exists in the raw event and whether the parser extracts it.
+
+**What can go wrong:** Fields not extracted by the parser are unavailable at search time. Timestamps in the wrong format break time-based queries. Case-sensitive field names cause missed matches.
+
+---
+
+## 12.1 Ingestion Options
+
+| Method | Use Case | Pros | Cons |
+|--------|----------|------|------|
+| Falcon Sensor | Endpoint telemetry | Native CrowdStrike format | Falcon-only data |
+| Falcon Data Replicator | Replicate cloud data to local LogScale | Local control, combined search | Replication latency |
+| LogScale Collector | General log shipping | Flexible, multiple sources | Requires infrastructure |
+| API Ingestion | Custom applications | Programmatic control | Development effort |
+| Ingest API | Bulk data loading | High throughput | Requires formatting |
+
+---
+
+## 12.2 Parser Structure
+
+LogScale parsers convert raw event text into structured fields at ingest time:
+
+1. **Parser receives raw event** — Unstructured text from the sensor
+2. **Parser applies rules** — Regex, KV parsing, JSON parsing
+3. **Parser assigns fields** — `ImageFileName`, `User`, `ComputerName`, etc.
+4. **Parser writes to segment file** — Structured fields stored for search-time
+
+**Skepticism:** Parser changes only apply to new events. Historical events retain their original parsing. If you add a new field to the parser, old events won't have it.
+
+---
+
+## 12.3 Timestamp Handling
+
+LogScale uses `@timestamp` as the primary event time. CrowdStrike events may have multiple time fields:
+
+| Field | Description |
+|-------|-------------|
+| `@timestamp` | Primary event time (used for time-range filtering) |
+| `EventTime` | Original event time from the sensor |
+| `IngestionTime` | When LogScale received the event |
+
+**Skepticism:** `@timestamp` may differ from the original event time if there's ingestion delay. Use `@timestamp` for time-range filters, `EventTime` for understanding when the activity actually occurred.
+
+---
+
+## 12.4 Field Naming
+
+Falcon LogScale uses CPS (CrowdStrike Parsing Standard) field names:
+
+| CPS Field | Description | Example |
+|-----------|-------------|---------|
+| `ImageFileName` | Full path to executed image | `C:\Windows\System32\powershell.exe` |
+| `CommandLine` | Full command line | `powershell -enc ABC` |
+| `ComputerName` | Hostname | `WKS01` |
+| `User` | User account | `DOMAIN\admin` |
+| `ProcessId` | Process ID | `4567` |
+| `ParentProcessId` | Parent process ID | `1234` |
+| `SHA256HashData` | SHA256 hash | `a1b2c3d4...` |
+| `RemoteAddressIP4` | Destination IP | `185.220.101.44` |
+| `RemotePort` | Destination port | `443` |
+| `QueryName` | DNS query name | `example.com` |
+
+**Skepticism:** Field names are case-sensitive. `User` ≠ `user`. `ImageFileName` ≠ `imagefilename`.
+
+---
+
+## 12.5 Testing a Parser
+
+```cql
+// Test parser against sample data
+createEvents([
+  "@timestamp=2026-09-23T10:15:22Z, #event_simpleName=ProcessRollup2, ImageFileName=powershell.exe, CommandLine=powershell -enc ABC, ComputerName=WKS01, User=admin"
+])
+| kvParse()
+| table([@timestamp, ImageFileName, CommandLine, ComputerName, User])
+```
+
+**Expected output:** One row with parsed fields. If fields are missing, the parser needs adjustment.
+
+---
+
+# Chapter 13 — Alerts and Scheduled Searches
+
+**Part:** IV — Detection & Hunting Patterns  
+**Type:** Procedure
+
+**Why this exists:** Writing a CQL query is only half the detection. You need to schedule it, set thresholds, configure alerting, and understand how live vs scheduled queries differ in cost and behavior.
+
+**What it is:** Trigger design, throttling, alert actions, scheduled search limits, and live vs scheduled query differences.
+
+**How to use it:** Write your CQL query, test it against known-bad and known-good data, then schedule it with appropriate triggers and actions.
+
+**What can go wrong:** Scheduled searches consume resources continuously. Poorly designed triggers fire too often (alert fatigue) or too rarely (missed detections). Live queries are expensive for long time ranges.
+
+---
+
+## 13.1 Scheduled vs Live Queries
+
+| Aspect | Scheduled Query | Live Query |
+|--------|----------------|------------|
+| Execution | Runs on a cron schedule | Runs continuously |
+| Cost | Predictable (fixed interval) | Higher (continuous) |
+| Use case | Routine detections, reports | Real-time alerting, dashboards |
+| Alerting | Yes, with throttling | Yes, immediate |
+| Time range | Fixed (e.g., last 1 hour) | Sliding window |
+
+**Skepticism:** Live queries on high-volume repositories can be expensive. Use scheduled queries for routine detections, live queries only for critical real-time alerting.
+
+---
+
+## 13.2 Trigger Design
+
+A trigger defines when a scheduled query creates an alert:
+
+```cql
+// Example: 5 or more failures in 10 minutes
+#event_simpleName=UserLogon
+| action="failure"
+| groupBy([User, src_ip], function=count(), limit=10000)
+| count >= 5
+```
+
+**Trigger Components:**
+- **Condition:** The CQL expression that must be true to fire
+- **Threshold:** Numeric threshold (count, sum, avg, etc.)
+- **Time window:** The period over which to evaluate
+
+**Skepticism:** A trigger that's too sensitive fires on normal activity. A trigger that's too insensitive misses real attacks. Tune based on your environment's baseline.
+
+---
+
+## 13.3 Throttling and Suppression
+
+Throttling prevents alert spam by limiting how often the same alert fires:
+
+| Setting | Description |
+|---------|-------------|
+| `suppression_window` | Time window during which repeat alerts are suppressed |
+| `suppression_key` | Field(s) used to group related alerts |
+| `throttle_count` | Maximum alerts per window |
+
+**Skepticism:** Over-aggressive throttling can hide real attacks. Under-aggressive throttling creates alert fatigue. Start conservative, then tune based on observed alert volume.
+
+---
+
+## 13.4 Alert Actions
+
+| Action | Use Case |
+|--------|----------|
+| `sendemail` | Email notification to analysts |
+| `webhook` | Send to SOAR, Slack, PagerDuty |
+| `create_ticket` | Create ticket in ITSM system |
+| `run_playbook` | Trigger automated response |
+
+**Skepticism:** Alert actions require integration setup. Test alert delivery before relying on it for critical detections.
+
+---
+
+## 13.5 Live vs Scheduled Cost Comparison
+
+| Factor | Live Query | Scheduled Query |
+|--------|-----------|-----------------|
+| Resource usage | Continuous | Periodic |
+| Cost per alert | Higher | Lower |
+| Detection latency | Near real-time | Up to schedule interval |
+| Best for | Critical real-time detections | Routine detections, reports |
+
+---
+
+# Chapter 14 — Detection Quality
+
+**Part:** IV — Detection & Hunting Patterns  
+**Type:** Procedure
+
+**Why this exists:** A detection that fires too often is ignored. A detection that never fires is useless. Detection quality is about balancing sensitivity (catching attacks) with specificity (avoiding false positives).
+
+**What it is:** False-positive tuning, allowlists, testing with `createEvents()`, validating ATT&CK mappings, and Git-based storage of detections.
+
+**How to use it:** Test each detection against known-bad and known-good data. Tune thresholds based on your environment's baseline. Document false positives and adjust.
+
+**What can go wrong:** Untuned detections create alert fatigue. Untested detections fail in production. Undocumented detections become orphaned when the author leaves.
+
+---
+
+## 14.1 False-Positive Tuning
+
+| Technique | When to Use | Example |
+|-----------|-------------|---------|
+| Allowlist | Known-good IPs, users, hosts | Exclude `10.0.1.10` (admin workstation) |
+| Threshold adjustment | Reduce noise from normal activity | Raise threshold from 3 to 5 failures |
+| Time window | Account for normal burstiness | Expand from 5m to 15m window |
+| Additional field | Require more specific conditions | Add `ImageFileName=powershell.exe` |
+
+**Skepticism:** Each tuning adjustment reduces false positives but may also reduce true positives. Balance carefully.
+
+---
+
+## 14.2 Testing with createEvents()
+
+```cql
+// Test brute force detection
+createEvents([
+  "@timestamp=2026-09-23T10:00:00Z, #event_simpleName=UserLogon, action=failure, User=admin, src_ip=10.0.1.10",
+  "@timestamp=2026-09-23T10:00:30Z, #event_simpleName=UserLogon, action=failure, User=admin, src_ip=10.0.1.10",
+  "@timestamp=2026-09-23T10:01:00Z, #event_simpleName=UserLogon, action=failure, User=admin, src_ip=10.0.1.10",
+  "@timestamp=2026-09-23T10:01:30Z, #event_simpleName=UserLogon, action=failure, User=admin, src_ip=10.0.1.10",
+  "@timestamp=2026-09-23T10:02:00Z, #event_simpleName=UserLogon, action=failure, User=admin, src_ip=10.0.1.10"
+])
+| kvParse()
+| action="failure"
+| groupBy([User, src_ip], function=count(), limit=10000)
+| count >= 5
+```
+
+**Expected output:** One row showing `admin` from `10.0.1.10` with count=5 — detection fires correctly.
+
+---
+
+## 14.3 Validating ATT&CK Mappings
+
+| ATT&CK Technique | CQL Detection | Validation |
+|-----------------|---------------|------------|
+| T1110 Brute Force | `groupBy([User, src_ip], function=count()) \| count >= 5` | Test with 5+ failures from one IP |
+| T1059 PowerShell | `ImageFileName=powershell.exe \| CommandLine=*-enc*` | Test with encoded PowerShell |
+| T1071 Standard Web Protocol | `RemotePort=443 \| not(cidr(RemoteAddressIP4, ...))` | Test with external HTTPS connections |
+
+**Skepticism:** ATT&CK mappings are guidelines, not guarantees. A technique mapping doesn't mean your detection catches all variants of that technique.
+
+---
+
+## 14.4 Git-Based Detection Storage
+
+Store detections in Git for version control, peer review, and audit:
+
+```
+detections/
+├── brute_force.cql
+├── powershell_encoded.cql
+├── lateral_movement.cql
+└── README.md
+```
+
+**Benefits:**
+- Version history for all changes
+- Peer review before deployment
+- Rollback if a detection causes issues
+- Audit trail for compliance
+
+**Skepticism:** Git storage doesn't automatically deploy to LogScale. You still need to copy queries into the detection engine.
+
+---
+
+## 14.5 Detection Quality Checklist
+
+- [ ] Tested with `createEvents()` against known-bad data
+- [ ] Tested against known-good data (no false positives)
+- [ ] Threshold tuned to environment baseline
+- [ ] ATT&CK mapping documented
+- [ ] Owner assigned
+- [ ] Review schedule established
+- [ ] Suppression/throttling configured
+- [ ] Alert action configured (email, webhook, etc.)
+
+---
+
 
 This repository includes synthetic datasets for hands-on validation:
 
