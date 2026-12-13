@@ -457,6 +457,16 @@ Parser capabilities:
 5. **Ingestion-time = write path (parsers)**. Search-time = read path (CQL). Different tools → [§1.10](#110-ingestion-time-vs-search-time-processing)
 6. **Filtering ≠ Routing ≠ Enrichment**. Know which problem you're solving → [§1.12](#112-filtering-routing-enrichment-three-different-problems)
 
+### Chapter 1 Quick Skepticism — Limitations and Trade-offs
+
+| Approach | When NOT to Use | Trade-off |
+|----------|----------------|-----------|
+| Tagged field filters (`#tag=value`) | You need to filter on a non-tagged field at search time | Tagged fields require parser configuration at ingest; cannot be added at search time |
+| Repositories for data isolation | You need cross-repository queries without views | Repositories are physical boundaries; views are needed for logical subsets |
+| Ingestion-time parsing (CPS) | You need schema flexibility or ad-hoc field extraction | Ingestion-time fields are fixed at ingest; search-time extraction is slower but flexible |
+| Tag filters vs field filters | You are filtering on a field that is not tagged | Tag filters use the index (fastest); field filters scan `@rawstring` (slower) |
+| Filtering vs Routing vs Enrichment | You are doing one but need another | Each solves a different problem — mixing them produces incorrect or slow queries |
+
 </details>
 
 ---
@@ -470,7 +480,13 @@ Parser capabilities:
 **Part:** II — Syntax & Language Fundamentals  
 **Type:** Procedure
 
----
+**Why this exists:** Writing CQL queries is not about memorizing functions — it is about ordering them correctly. A query that transforms before it filters processes every event needlessly. A query that aggregates before it filters loses the individual records you need to investigate. The pipe operator (`|`) executes left to right, so statement order determines both performance and correctness.
+
+**What it is:** The pipeline model, statement ordering rules, and the core CQL vs SPL syntax differences that determine how your query executes.
+
+**How to use it:** Think in pipeline order: tag/field filters first, then transformations, then aggregations, then post-processing. Each `|` passes the output of the previous function to the next. Reordering changes both speed and results.
+
+**What can go wrong:** Filtering after aggregation wastes compute on events you discard. Sorting before filtering sorts the full dataset. Tag filters (`#tag=value`) are fastest because they use the index — field filters are slower. The order is fixed by the pipe; you cannot reorder clauses like SQL.
 
 <details open>
 <summary><strong>## 2.1 The Pipeline Model 🔄</strong></summary>
@@ -1101,6 +1117,18 @@ drop([@id, @ingesttimestamp, _count])
 
 ---
 
+### Chapter 2 Quick Skepticism — When NOT to Use Each Statement Type
+
+| Statement Type | When to Avoid It | Better Alternative |
+|---|---|---|
+| `groupBy()` without `limit=` | High-cardinality grouping can explode memory | Always add `limit=`; filter first |
+| `sort()` on unfiltered stream | Sorts every event before filtering | Filter before sort |
+| `timeChart()` for detection rules | Returns summary rows, not individual events | Use `groupBy()` + `count()` in `events` |
+| `test()` for simple field equality | Slower than direct field filter | Use `field=value` directly |
+| `ipLocation()` on all events | Enrichment is expensive; runs on every event | Filter first, enrich only matches |
+| `join()` on high-cardinality fields | Silent 200k row truncation | Use `defineTable()` + `match()` |
+| `head(10)` before `sort()` | Returns arbitrary 10 rows, not top 10 | Sort first, then head |
+
 ## 2.10 What's Next
 
 - **Chapter 3**: Complete function reference classified by role → [Chapter 3](#chapter-3--cql-functions-reference-classified-by-role)
@@ -1119,6 +1147,14 @@ drop([@id, @ingesttimestamp, _count])
 
 **Part:** III — Functions & Data Reference  
 **Type:** Reference
+
+**Why this exists:** CQL has 60+ functions, and using the wrong role wastes time and produces incorrect results. A filtering function used as an aggregation returns no rows. An enrichment function called before filtering enriches every event needlessly. Classification tells you when each function is safe to use and where it belongs in the pipeline.
+
+**What it is:** Every CQL function tagged with its primary role (filtering, transformation, aggregation, parsing, enrichment, visualization), with syntax, examples, and performance notes.
+
+**How to use it:** Match the function badge to your pipeline position. Filtering functions go first (tag/field filters). Transformation functions modify fields after filtering. Aggregation functions summarize after transformations. Enrichment functions add context only on filtered results. Visualization functions shape the final output.
+
+**What can go wrong:** A function's behavior depends on position, arguments and options. `regex()` is parsing when extracting named groups but filtering when used as a boolean test. `groupBy()` without `limit=` on high-cardinality fields can silently truncate. Enrichment functions like `ipLocation()` run on every event unless you filter first.
 
 ---
 
@@ -1857,6 +1893,17 @@ local_time := formatTime("%H:%M:%S", field=@timestamp, timezone="America/New_Yor
 | Format time | `formatTime("%Y-%m-%d", field=@timestamp)` | 📈 |
 
 ---
+
+### Chapter 3 Quick Skepticism — When NOT to Use Each Function Role
+
+| Role | When to Avoid | Better Alternative |
+|------|-------------|-------------------|
+| Filtering (`test()`) | Simple field equality `field=value` | Direct field filter is faster |
+| Transformation (`eval()`) | Complex logic that could be done in `groupBy()` | Use `groupBy()` for aggregation |
+| Aggregation (`groupBy()`) | Without `limit=` on high-cardinality fields | Always add `limit=`; filter first |
+| Parsing (`parseJson()`, `kvParse()`) | On every event before filtering | Filter first, parse only matches |
+| Enrichment (`ipLocation()`, `rdns()`) | On unfiltered stream | Enrichment runs on every event — filter first |
+| Visualization (`timeChart()`) | In detection rules (returns summary rows) | Use `groupBy()` + `count()` for rules |
 
 ## 3.9 What's Next
 
@@ -2626,6 +2673,14 @@ defineTable(
 **Part:** VI — Dashboards & Visualization  
 **Type:** Procedure
 
+**Why this exists:** Raw query results are hard to consume at scale. Dashboards turn query results into visual answers that teams can monitor without writing CQL. A dashboard answers "what is happening now" and "what changed" at a glance, while individual queries answer "why did this happen."
+
+**What it is:** Dashboard creation workflow, layout and time controls, 11 widget types, widget configuration, filters, sharing, scheduled reports, and best practices.
+
+**How to use it:** Define the decision the dashboard supports first. Create one query per widget. Choose widget type by data shape (timeChart for trends, bar for comparisons, table for details, single value for KPIs). Add time range parameters. Set refresh frequency. Share with role-based access.
+
+**What can go wrong:** A dashboard without a clear question becomes a collection of pretty charts that no one acts on. Widget queries that scan full repositories are expensive to refresh. Time range overrides on individual widgets can create inconsistent views. A dashboard shows what happened — it does not explain why without drilling into the underlying query.
+
 ---
 
 ## 6.1 Dashboard Creation Workflow
@@ -2781,7 +2836,17 @@ defineTable(
 6. **Name widgets clearly** — "Top 10 Processes by Count" not "Chart 1"
 7. **Document in Text widget** — Data source, refresh, owner, links
 
----
+### Chapter 6 Quick Skepticism — When NOT to Use Dashboards
+
+| Situation | When to Avoid Dashboard | Better Alternative |
+|-----------|----------------------|-------------------|
+| Real-time detection alerting | Dashboards are passive — no alert on threshold breach | Use detection rules (Chapter 4/5) |
+| Ad-hoc investigation | Dashboards are pre-built; cannot answer new questions on the fly | Use raw Search/CQL queries |
+| High-cardinality breakdowns | Widgets time out or truncate on high-cardinality fields | Use `tstats` or filtered aggregation queries |
+| Debugging a specific event | Dashboards show aggregates, not individual events | Search for the specific event ID |
+| One-time analysis | Dashboard setup overhead exceeds analysis value | Run a single CQL query |
+
+</details>
 
 ## 6.9 What's Next
 
@@ -3176,6 +3241,14 @@ This is a living reference. Contributions welcome for:
 **Part:** III — Functions & Data Reference  
 **Type:** Reference
 
+**Why this exists:** Log events often contain lists — multiple IP addresses, multiple DNS answers, multiple users in a group. CQL represents these as numbered fields (`field[0]`, `field[1]`, ...) rather than a true array type. If you treat a repeated field as a single value, your equality tests, counts and lookups will silently return wrong results.
+
+**What it is:** Flat vs nested arrays, array utilities (`array:contains`, `array:exists`, `array:filter`, `array:length`, `array:dedup`, `array:append`), nested array functions (`objectArray:eval`, `objectArray:exists`), and real hunting examples.
+
+**How to use it:** Identify whether your field is flat (numbered fields) or nested (objects with sub-fields). Use `array:*` functions for flat arrays, `objectArray:*` for nested. Filter with `array:contains()` or `array:exists()`. Count with `array:length()`. Reduce with `objectArray:eval()`.
+
+**What can go wrong:** Pointing a flat-array function at a nested array returns nothing — `users[0]` has no value, only `users[0].name` does. `array:contains()` checks exact values, not conditions. `array:exists()` checks conditions but is slower. An empty array and a missing field are different — test both. Index zero may vary by source; never assume order.
+
 ---
 
 <details open>
@@ -3395,6 +3468,19 @@ For arrays of objects, you **must** use this (not `array:exists()`). Deep nestin
 | `array:contains("users[]", "alice")` on nested | Silently finds nothing | Use `objectArray:*` or `objectArray:eval()` bridge |
 | Missing `[]` or quotes | `array:length(dns_answers)` fails | Use `array:length("dns_answers[]")` |
 | `array:filter()` didn't shrink results | It reshapes arrays, doesn't drop events | Chain `array:exists()` first if you want both |
+
+</details>
+
+### Chapter 8 Quick Skepticism — Arrays and Nested Data Limitations
+
+| Situation | Problem | Avoidance |
+|-----------|---------|-----------|
+| Flat array function on nested array | Returns nothing — `users[0]` has no value, only `users[0].name` does | Check flat vs nested before choosing function family |
+| `array:contains()` for conditional match | Checks exact values only, not conditions | Use `array:exists()` for conditions |
+| `array:exists()` on every event | Slower than `array:contains()` for exact matches | Use `contains` when exact value is enough |
+| Empty array vs missing field | Different conditions — test both separately | `array:length("field[]") = 0` vs `test(not(field=*))` |
+| Assuming array order | Index zero may vary by source | Never assume `field[0]` is first or most recent |
+| `array:filter()` without follow-up | Reshapes arrays but does not drop events | Chain `array:exists()` after filter if you need both |
 
 </details>
 
