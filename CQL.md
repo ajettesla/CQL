@@ -3806,11 +3806,11 @@ Use a maintained lookup file to drop known-good events or flag known-bad ones.
 
 ```cql
 # Denylist: known-bad IPs (inline for small sets)
-not(src_ip in ["10.0.1.10", "10.0.1.11", "10.0.1.12"])
+not(in(src_ip, values=["10.0.1.10", "10.0.1.11", "10.0.1.12"]))
 
 # Allowlist: reference list of known-good service accounts
 match(file="svc_accounts.csv", column="account", field=User, include=["reason"], strict=false)
-| not(isnull(reason))
+| reason=*
 ```
 
 **YARA-L**: `%svc_accounts` reference list with `in %list` / `not($field in %list)`
@@ -3826,8 +3826,7 @@ Match event fields against threat-intel indicators (IPs, domains, file hashes).
 
 ```cql
 match(file="ioc_feed.csv", column="indicator", field=RemoteAddressIP4, include=["threat_type", "confidence", "source"], strict=false)
-| not(isnull(threat_type))
-| @timestamp >= now() - 86400 * 30  # last 30 days
+| threat_type=*
 ```
 
 **YARA-L**: `$e.target.ip in %threat_intel_ips` reference list
@@ -3969,7 +3968,7 @@ Detect an account authenticating to an unusual host.
   | groupBy([User, ComputerName], function=count())
 })
 | match(table="user_host_baseline", field=[User, ComputerName], column=[User, ComputerName], strict=false)
-| isnull(_join_User)
+| not(_join_User=*)
 ```
 
 **YARA-L**: `not($host in %user_baseline_hosts[$user])` per-user reference list
