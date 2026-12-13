@@ -621,6 +621,33 @@ regex("(?<ip>\\d+\\.\\d+\\.\\d+\\.\\d+)", field=@rawstring)
 | `field=*` | Field exists (any value) | Excluded |
 | `not(field=*)` | Field does not exist | Included |
 
+### Negation with regular expressions — exclude a pattern
+
+| Pattern | Meaning | When field is missing |
+|---------|---------|----------------------|
+| `field!/pattern/i` | Inline regex negation: field exists AND does NOT match | Excluded |
+| `not(match(field, "pattern"))` | Field does NOT match regex via `match()` | Included |
+| `not(regex("pattern", field=@rawstring))` | Raw string does NOT match regex | Included |
+| `match(field, "pattern")` | Field matches the regex | Excluded |
+
+```cql
+# Keep events where hostname does NOT look like an API server
+target.hostname!/^api-[0-9]+\.example\.org$/i
+
+# Same test using match() negation
+not(match(target.hostname, "^api-[0-9]+\\.example\\.org$"))
+
+# Keep events where CommandLine is NOT base64-encoded PowerShell
+not(match(CommandLine, "(?i)-enc\\s+\\w+"))
+
+# Combine: process events that are NOT signed by Microsoft
+#event_simpleName=ProcessRollup2
+| not(match(Signature, "(?i)microsoft"))
+
+# Keep only events missing the user field
+not(user=*)
+```
+
 ```cql
 # Keep events where user exists but is not "admin"
 user!="admin"
