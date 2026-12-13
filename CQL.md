@@ -9,17 +9,42 @@
 <details open>
 <summary><strong>📖 Chapters (click to expand/collapse)</strong></summary>
 
-| Chapter | Title | Key Topics |
-|---------|-------|------------|
-| [Ch 1](#chapter-1--foundations-events-repositories-tagged-fields--data-model) | **Foundations** | Events, repositories, tagged fields, parsers, CPS, field taxonomy |
-| [Ch 2](#chapter-2--query-syntax-fundamentals--statement-ordering) | **Query Syntax** | Pipeline model, CQL vs SPL, filtering, transformations, aggregation, statement ordering |
-| [Ch 3](#chapter-3--cql-functions-reference-classified-by-role) | **Functions Reference** | 60+ functions classified by role (🔍🔄📊📝🌐📈) with syntax & examples |
-| [Ch 4](#chapter-4--threat-hunting-patterns--mitre-attck-mapping) | **Threat Hunting** | MITRE ATT&CK mapped patterns: process, network, auth, persistence, evasion, exfil |
-| [Ch 5](#chapter-5--joins-lookups--multi-event-correlation) | **Joins & Lookups** | join, selfJoin, defineTable+match, readFile — decision guide with 200k limit |
-| [Ch 6](#chapter-6--dashboards-widgets--visualization) | **Dashboards** | 11 widget types, parameters, sharing, best practices |
-| [Ch 7](#chapter-7--performance-optimization--reference) | **Performance** | Segment files, cardinality, join limits, optimization checklist, decision tables |
-| [Ch 8](#chapter-8--arrays--nested-data) | **Arrays & Nested Data** | array:*, objectArray:*, flat vs nested, reduce family, DNS hunting |
-| [Ch 9](#chapter-9--correlating-events-joins-self-joins-lookups) | **Correlating Events** | join, selfJoin, defineTable+match, readFile, process trees, sessionization |
+### Part I — Foundations
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 1](#chapter-1--foundations-events-repositories-tagged-fields--data-model) | Foundations | **Concept** | Events, repositories, tagged fields, parsers, data model |
+
+### Part II — Syntax & Language Fundamentals
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 2](#chapter-2--query-syntax-fundamentals--statement-ordering) | Query Syntax | **Procedure** | Pipeline model, CQL vs SPL, filtering, transformations, aggregation, statement ordering |
+
+### Part III — Functions & Data Reference
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 3](#chapter-3--cql-functions-reference-classified-by-role) | Functions Reference | **Reference** | 60+ functions classified by role (🔍🔄📊📝🌐📈) |
+| [Ch 8](#chapter-8--arrays--nested-data) | Arrays & Nested Data | **Reference** | array:*, objectArray:*, flat vs nested, reduce family |
+
+### Part IV — Detection & Hunting Patterns
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 4](#chapter-4--threat-hunting-patterns--mitre-attck-mapping) | Threat Hunting | **Procedure** | MITRE ATT&CK mapped patterns: process, network, auth, persistence, evasion, exfil |
+
+### Part V — Correlation & Joins
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 5](#chapter-5--joins-lookups--multi-event-correlation) | Joins & Lookups | **Procedure** | join, selfJoin, defineTable+match, readFile — decision guide with 200k limit |
+| [Ch 9](#chapter-9--correlating-events-joins-self-joins-lookups) | Correlating Events | **Worked Example** | join, selfJoin, defineTable+match, readFile, process trees, sessionization |
+
+### Part VI — Dashboards & Visualization
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 6](#chapter-6--dashboards-widgets--visualization) | Dashboards | **Procedure** | 11 widget types, parameters, sharing, best practices |
+
+### Part VII — Performance & Optimization
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 7](#chapter-7--performance-optimization--reference) | Performance | **Reference** | Segment files, cardinality, join limits, optimization checklist, decision tables |
 
 </details>
 
@@ -106,6 +131,9 @@ Every substantial example in this reference follows this standard:
 ---
 
 # Chapter 1 — Foundations: Events, Repositories, Tagged Fields & Data Model
+
+**Part:** I — Foundations  
+**Type:** Concept
 
 > **Research baseline**: 19 November 2026 | **Products**: Falcon LogScale Cloud / Self-Hosted
 
@@ -439,6 +467,9 @@ Parser capabilities:
 
 # Chapter 2 — Query Syntax Fundamentals & Statement Ordering
 
+**Part:** II — Syntax & Language Fundamentals  
+**Type:** Procedure
+
 ---
 
 <details open>
@@ -569,6 +600,41 @@ ImageFileName="powershell*"
 ImageFileName="powershell.exe"
 | ComputerName="WKS01"
 ```
+
+### Regex Field Filter (Pattern Match)
+```cql
+// Inline regex on a field — keep events where hostname matches pattern
+target.hostname=/^api-[0-9]+\.example\.org$/i
+
+// Using match() function — same test, usable inside test() and complex expressions
+match(CommandLine, "(?i)encodedcommand")
+
+// Regex with named capture (also extracts a field)
+regex("(?<ip>\\d+\\.\\d+\\.\\d+\\.\\d+)", field=@rawstring)
+```
+
+### Negation — Exclude a Value, or Exclude Missing Too
+| Pattern | Meaning | When field is missing |
+|---------|---------|----------------------|
+| `field!="admin"` | Field exists AND is not "admin" | Excluded |
+| `not(field="admin")` | NOT (field equals "admin") | Included |
+| `field=*` | Field exists (any value) | Excluded |
+| `not(field=*)` | Field does not exist | Included |
+
+```cql
+# Keep events where user exists but is not "admin"
+user!="admin"
+
+# Keep events where user is anything except "admin" — including events with no user field
+not(user="admin")
+
+# Keep only events that have a user field at all
+user=*
+
+# Keep only events missing the user field
+not(user=*)
+```
+
 
 ### `in()` — Set Membership → [§3.2.3](#323-in-set-membership-)
 ```cql
@@ -1023,6 +1089,9 @@ drop([@id, @ingesttimestamp, _count])
 ---
 
 # Chapter 3 — CQL Functions Reference (Classified by Role)
+
+**Part:** III — Functions & Data Reference  
+**Type:** Reference
 
 ---
 
@@ -1777,6 +1846,9 @@ local_time := formatTime("%H:%M:%S", field=@timestamp, timezone="America/New_Yor
 
 # Chapter 4 — Threat Hunting Patterns & MITRE ATT&CK Mapping
 
+**Part:** IV — Detection & Hunting Patterns  
+**Type:** Procedure
+
 ---
 
 ## 4.1 Why Threat Hunting in LogScale?
@@ -2228,6 +2300,9 @@ LogScale's **tagged field indexing**, **streaming architecture**, and **built-in
 
 # Chapter 5 — Joins, Lookups & Multi-Event Correlation
 
+**Part:** V — Correlation & Joins  
+**Type:** Procedure
+
 ---
 
 ## 5.1 Why Correlation in LogScale?
@@ -2521,6 +2596,9 @@ defineTable(
 
 # Chapter 6 — Dashboards, Widgets & Visualization
 
+**Part:** VI — Dashboards & Visualization  
+**Type:** Procedure
+
 ---
 
 ## 6.1 Dashboard Creation Workflow
@@ -2689,6 +2767,9 @@ defineTable(
 ---
 
 # Chapter 7 — Performance, Optimization & Reference
+
+**Part:** VII — Performance & Optimization  
+**Type:** Reference
 
 ---
 
@@ -3065,6 +3146,9 @@ This is a living reference. Contributions welcome for:
 
 # Chapter 8 — Arrays & Nested Data
 
+**Part:** III — Functions & Data Reference  
+**Type:** Reference
+
 ---
 
 <details open>
@@ -3290,6 +3374,9 @@ For arrays of objects, you **must** use this (not `array:exists()`). Deep nestin
 ---
 
 # Chapter 9 — Correlating Events (Joins, Self-Joins, Lookups)
+
+**Part:** V — Correlation & Joins  
+**Type:** Worked Example
 
 ---
 
