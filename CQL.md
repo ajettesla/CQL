@@ -3690,6 +3690,225 @@ defineTable(name="global_assets", query={
 
 ---
 
+## Common Detection Patterns (Cross-Platform)
+
+This section documents detection patterns that appear across **CQL**, **YARA-L** and **SPL**. Each pattern shows the CQL form first, then notes how the same logic translates to YARA-L and SPL. Use these as starting points — replace field names, values and thresholds with your own environment's data.
+
+---
+
+### Pattern 1 · Allowlist / Denylist Filtering
+
+Use a maintained lookup file to drop known-good events or flag known-bad ones.
+
+```cql
+# Denylist: known-bad IPs (inline for small sets)
+not(src_ip in ["10.0.1.10", "10.0.1.11", "10.0.1.12"])
+
+# Allowlist: reference list of known-good service accounts
+match(file="svc_accounts.csv", column="account", field=User, include=["reason"], strict=false)
+| not(isnull(reason))
+```
+
+**YARA-L**: `%svc_accounts` reference list with `in %list` / `not($field in %list)`
+**SPL**: `lookup svc_accounts.csv account OUTPUT found` + `where isnull(found)`
+
+**When to use**: Small denylists inline; large or frequently-changing lists in a lookup file.
+
+---
+
+### Pattern 2 · IOC Matching (Threat Intelligence)
+
+Match event fields against threat-intel indicators (IPs, domains, file hashes).
+
+```cql
+match(file="ioc_feed.csv", column="indicator", field=RemoteAddressIP4, include=["threat_type", "confidence", "source"], strict=false)
+| not(isnull(threat_type))
+| @timestamp >= now() - 86400 * 30  # last 30 days
+```
+
+**YARA-L**: `$e.target.ip in %threat_intel_ips` reference list
+**SPL**: `lookup ioc_feed.csv indicator AS dest_ip OUTPUT threat_type, confidence`
+
+**When to use**: When you have an external threat-feed file to match against.
+
+---
+
+### Pattern 3 · Time Series Graphs & Charts
+
+Plot event counts over time buckets.
+
+```cql
+#event_simpleName=UserLogon
+| action="failure"
+| timeChart(span=5m, function=count(), series=User, timezone=UTC)
+```
+
+**YARA-L**: `match: $user by 5m` with `outcome: $failures = count_distinct(metadata.id)`, chart by `window_start`
+**SPL**: `bin _time span=5m | stats count() AS failures BY _time, user`
+
+**When to use**: Dashboards, trend analysis, spotting spikes over time.
+
+---
+
+### Pattern 4 · Threshold / Burst Detection
+
+Fire when N or more events occur within a time window, grouped by a key.
+
+```cql
+#event_simpleName=UserLogon
+| action="failure"
+| groupBy([User], function=[count(as=failures)], limit=10000)
+| failures >= 5
+```
+
+**YARA-L**: `match: $user over 10m` + `condition: #fail >= 5`
+**SPL**: `stats count() AS failures BY user | where failures >= 5`
+
+*Time-bounded SPL:* `bin _time span=10m | stats count() AS failures BY _time, user | where failures >= 5`
+
+**When to use**: Brute force, password spray, rapid repeated actions.
+
+---
+
+### Pattern 5 · Sequence / Correlation (A then B)
+
+Detect event A followed by event B, linked by a shared key within a time window.
+
+```cql
+defineTable(name="writes", query={
+  #event_simpleName=GCS_ObjectCreate
+  | select([bucket_path, user, @timestamp])
+})
+
+#event_simpleName=GCS_SetIamPolicy
+| match(table="writes", field=bucket_path, column=bucket_path, include=[user, @timestamp], strict=false)
+| @timestamp > _join_@timestamp
+| @timestamp - _join_@timestamp <= 1800000  # 30 minutes in ms
+```
+
+**YARA-L**: Separate event roles (`$write`, `$grant`) + `match: $bucket_path over 30m after $write`
+**SPL**: `transaction bucket_path maxspan=30m startswith="..." endswith="..."`
+
+**When to use**: Process chains, write-then-grant, login-then-escalation.
+
+---
+
+### Pattern 6 · Baseline / Anomaly Detection
+
+Compare current activity to a historical baseline.
+
+```cql
+#event_simpleName=UserLogon
+| timeChart(span=1h, function=count(), series=User)
+| streamstats window=7 avg(count) AS baseline_avg
+| count > (baseline_avg * 2)
+```
+
+**YARA-L**: `metrics.*` functions (e.g., `metrics.auth_attempts_success`) in Search
+**SPL**: `eventstats avg(hourly_count) AS baseline_avg BY user | where hourly_count > (baseline_avg * 2)`
+
+**When to use**: Unusual volume, off-hours activity, deviation from a user's normal baseline.
+
+---
+
+### Pattern 7 · Geolocation & IP Intelligence
+
+Enrich IP fields with geo/ASN context and flag unexpected origins.
+
+```cql
+#event_simpleName=NetworkConnectIP4
+| ipLocation(RemoteAddressIP4)
+| not(cidr(RemoteAddressIP4, subnet=["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]))
+| Country != "US" and Country != "CA"
+```
+
+**YARA-L**: `net.ip_in_range_cidr($e.principal.ip, "10.0.0.0/8")` + reference list of allowed IPs
+**SPL**: `lookup geo_ips.csv ip AS dest_ip OUTPUT country, asn` + `cidrmatch()` + `where`
+
+**When to use**: Impossible travel, connections from unexpected countries, unknown ASNs.
+
+---
+
+### Pattern 8 · Process Lineage (Parent-Child Tree)
+
+Trace a process tree: parent launched child.
+
+```cql
+#event_simpleName=ProcessRollup2
+| selfJoinFilter(
+  field=ProcessId,
+  where=[
+    { #event_simpleName=ProcessRollup2 | ParentProcessId=* },
+    { #event_simpleName=ProcessRollup2 }
+  ],
+  include=[ImageFileName, CommandLine, User, ParentProcessId, @timestamp]
+)
+| sort(@timestamp)
+```
+
+**YARA-L**: Separate event roles (`$parent`, `$child`) linked by PID over a time window
+**SPL**: `autoregress process_name AS parent_name | where parent_pid = ProcessId`
+
+**When to use**: Living-off-the-land, process injection, suspicious parent-child pairs.
+
+---
+
+### Pattern 9 · Lateral Movement
+
+Detect an account authenticating to an unusual host.
+
+```cql
+#event_simpleName=UserLogon
+| action="success"
+| defineTable(name="user_host_baseline", query={
+  #event_simpleName=UserLogon
+  | groupBy([User, ComputerName], function=count())
+})
+| match(table="user_host_baseline", field=[User, ComputerName], column=[User, ComputerName], strict=false)
+| isnull(_join_User)
+```
+
+**YARA-L**: `not($host in %user_baseline_hosts[$user])` per-user reference list
+**SPL**: `stats values(dest) AS hosts BY user | lookup user_host_baseline.csv user OUTPUT baseline_hosts`
+
+**When to use**: Pass-the-hash, RDP to new server, SSH jump hosts, unusual remote logon.
+
+---
+
+### Pattern 10 · Data Exfiltration
+
+Detect large outbound data transfers.
+
+```cql
+#event_simpleName=NetworkConnectIP4
+| timeChart(span=1h, function=sum(BytesOut), series=User)
+| sum > (baseline_avg * 5)
+```
+
+**YARA-L**: `outcome: $outbound_bytes = sum($e.network.sent_bytes)` + threshold condition
+**SPL**: `stats sum(bytes_out) AS total_out BY user | where total_out > 10000000`
+
+**When to use**: Large uploads, unusual external destinations, data staging before exfil.
+
+---
+
+### Pattern Selection Guide
+
+| What you want to detect | Best pattern | CQL tool | YARA-L tool | SPL tool |
+|---|---|---|---|---|
+| Block known-bad / allow known-good | Pattern 1 (List) | `match(file=...)` | `%list`, `in %list` | `lookup`, `inputlookup` |
+| Match threat-intel indicators | Pattern 2 (IOC) | `match()` | `%list`, `in %list` | `lookup` |
+| Chart counts over time | Pattern 3 (Graph) | `timeChart()` | `match: $k by 5m` | `bin` + `stats` + `timechart` |
+| N events in window | Pattern 4 (Threshold) | `groupBy()` + count | `match: $k over 10m` + `#e >= N` | `stats count() BY key` |
+| A then B sequence | Pattern 5 (Sequence) | `defineTable()` + `match()` | `match: $k over Xm after $a` | `transaction` |
+| Deviate from baseline | Pattern 6 (Baseline) | `streamstats` + `eventstats` | `metrics.*` / `window.*` | `eventstats` + `where` |
+| Geo / IP reputation | Pattern 7 (Geo) | `ipLocation()` | `net.ip_in_range_cidr` | `lookup` + `cidrmatch` |
+| Process parent-child | Pattern 8 (Lineage) | `selfJoinFilter()` | Separate roles + keys | `autoregress` + `streamstats` |
+| Unusual host for user | Pattern 9 (Lateral) | `defineTable()` + `match()` | Reference list per user | `lookup` + `stats values()` |
+| Large outbound transfer | Pattern 10 (Exfil) | `timeChart(sum(...))` | `sum()` outcome / `metrics.*` | `stats sum()` + `where` |
+
+**Cross-platform note**: All three platforms support the same detection logic; the syntax differs. Start from the investigation question (what key, what time window, what threshold), then pick the pattern and translate to your platform's syntax.
+
 ## Labs (Hands-On Practice)
 
 This repository includes synthetic datasets for hands-on validation:
