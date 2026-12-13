@@ -2581,7 +2581,7 @@ Security detection requires correlating **multiple event types**: process + netw
   },
   field=User,
   include=[ImageFileName, CommandLine],
-  mode=right
+  mode=left
 )
 ```
 
@@ -2686,7 +2686,7 @@ match(file="indicators.csv", column="ioc", field=FileHash, include=["threat_name
 | Multi-cluster views | `defineTable()` + `match()` only |
 | Static CSV/JSON file | `readFile()` + `match()` or `defineTable()` |
 | Need parallel execution | `defineTable()` + `match()` |
-| Right join semantics needed | `join(mode=right)` |
+| Right join semantics needed | `join(mode=left)` |
 
 **LogScale recommends `defineTable()` + `match()` over `join()`** for production use.
 
@@ -3262,7 +3262,7 @@ groupBy([FileHash], function=count(), limit=50000)
 | Parent-child (ProcessId) | `selfJoinFilter()` |
 | Sessionization (SessionId) | `selfJoinFilter()` |
 | Static CSV file | `readFile()` + `match()` |
-| Right join needed | `join(mode=right)` |
+| Right join needed | `join(mode=left)` |
 
 ### 7.11.4 CQL vs SPL Syntax Cheat Sheet
 
@@ -3693,11 +3693,25 @@ Neither event is suspicious alone. PowerShell starts constantly; ports open cons
 | join(subquery={...}, field=User, include=[ComputerName, SourceIp], mode=left)
 ```
 
-### 9.3.3 Right Join
+### 9.3.3 Right Join — Use Left Join with Swapped Inputs
+
+**LogScale CQL only supports `inner` and `left` join modes.** There is no `mode=right`. To achieve right join semantics, swap the inputs: put the table you want to preserve as the main query, and use `mode=left`.
+
 ```cql
+# Right join equivalent: preserve right table, join to left
 #event_simpleName=UserLogon
-| join(subquery={...}, field=User, include=[ImageFileName, CommandLine], mode=right)
+| join(subquery={ #event_simpleName=ProcessRollup2 | groupBy([User], function=tail(1)) }, field=User, include=[ImageFileName, CommandLine], mode=left)
 ```
+
+**Equivalent left join approach** (swap which side is the main query):
+```cql
+#event_simpleName=ProcessRollup2
+| join(subquery={ #event_simpleName=UserLogon | groupBy([User], function=tail(1)) }, field=User, include=[User], mode=left)
+```
+
+> **Reference:** [join() Function](https://library.humio.com/data-analysis/functions-join.html)
+
+---
 
 ### 9.3.4 The 200k Row Hard Limit
 ```cql
@@ -3788,7 +3802,7 @@ match(file="indicators.csv", column="ioc", field=FileHash, include=["threat_name
 | Multi-cluster views | `defineTable()` + `match()` **only** |
 | Static CSV/JSON file | `readFile()` + `match()` or `defineTable()` |
 | Need parallel execution | `defineTable()` + `match()` |
-| Right join semantics | `join(mode=right)` |
+| Right join semantics | `join(mode=left)` with swapped inputs |
 
 </details>
 
