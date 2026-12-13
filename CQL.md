@@ -81,8 +81,6 @@
 
 ## 🎯 Why This Reference Exists
 
-## Why This Reference Exists
-
 Most LogScale resources teach functions in isolation. This reference teaches **decision-making**: when to use each function, why alternatives exist, and how they behave differently in live queries vs scheduled searches vs dashboards.
 
 **Target audience**: SOC analysts, threat hunters, detection engineers, and LogScale architects working with CrowdStrike Falcon LogScale.
@@ -134,8 +132,6 @@ Every substantial example in this reference follows this standard:
 
 **Part:** I — Foundations  
 **Type:** Concept
-
-> **Research baseline**: 19 November 2026 | **Products**: Falcon LogScale Cloud / Self-Hosted
 
 ---
 
@@ -4045,10 +4041,19 @@ labs/
 5. Inspect query performance in LogScale UI (Query Jobs)
 6. Adapt to your own lab only after validating expected output
 
+## Version History
+
+| Version | Date | Changes |
+|---------|------|---------|
+| 1.0 | 19 November 2026 | Initial release: 14 chapters, function reference, MITRE ATT&CK mapping, common detection patterns, labs structure |
+| 1.1 | 13 December 2026 | Fixed CQL example syntax (in() function, field-exists checks), added CONTRIBUTING.md, added labs/ with createEvents()-based examples |
+
+**Tested on:** Falcon LogScale Cloud / Self-Hosted (latest, as of 13 December 2026)
+
 ---
 
 ⬆️ [Back to Top](#quick-navigation)
 
 ---
 
-*End of CQL Complete Reference v1.0*
+*End of CQL Complete Reference v1.1*

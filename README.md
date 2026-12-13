@@ -1,8 +1,8 @@
-# CrowdStrike Query Language (CQL) Learning Repository — v1
+# CrowdStrike Query Language (CQL) Learning Repository — v1.1
 
 A structured, source-backed learning repository for CrowdStrike Query Language (CQL) used in Falcon LogScale (formerly Humio), covering query syntax, functions, optimization, threat hunting patterns, and dashboard creation.
 
-**Version:** 1.0  
+**Version:** 1.1  
 **Research baseline:** 19 November 2026  
 **Status:** Learning repository; examples must be validated against the LogScale product version in use.
 
