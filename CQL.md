@@ -41,10 +41,31 @@
 |---------|-------|------|------------|
 | [Ch 6](#chapter-6--dashboards-widgets--visualization) | Dashboards | **Procedure** | 11 widget types, parameters, sharing, best practices |
 
+### Part V — Correlation & Joins
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 5](#chapter-5--joins-lookups--multi-event-correlation) | Joins & Lookups | **Procedure** | join, selfJoin, defineTable+match, readFile — decision guide with 200k limit |
+| [Ch 9](#chapter-9--correlating-events-joins-self-joins-lookups) | Correlating Events | **Worked Example** | join, selfJoin, defineTable+match, readFile, process trees, sessionization |
+
+### Part VI — Dashboards & Visualization
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 6](#chapter-6--dashboards-widgets--visualization) | Dashboards | **Procedure** | 11 widget types, parameters, sharing, best practices |
+
 ### Part VII — Performance & Optimization
 | Chapter | Title | Type | Key Topics |
 |---------|-------|------|------------|
 | [Ch 7](#chapter-7--performance-optimization--reference) | Performance | **Reference** | Segment files, cardinality, join limits, optimization checklist, decision tables |
+
+### Part VIII — Falcon Platform Context
+| Chapter | Title | Type | Key Topics |
+|---------|-------|------|------------|
+| [Ch 10](#chapter-10--falcon-platform-context) | Falcon Platform Context | **Concept** | Sensor to LogScale data flow, Falcon Data Replicator, Fusion correlation |
+| [Ch 11](#chapter-11--falcon-event-catalog) | Falcon Event Catalog | **Reference** | ProcessRollup2, NetworkConnectIP4, DnsRequest, UserLogon, Registry, File, ASEP events |
+| [Ch 12](#chapter-12--getting-data-in-and-parsing) | Getting Data In and Parsing | **Procedure** | Ingestion options, parser structure, timestamp handling, field naming |
+| [Ch 13](#chapter-13--alerts-and-scheduled-searches) | Alerts and Scheduled Searches | **Procedure** | Trigger design, throttling, alert actions, scheduled search limits |
+| [Ch 14](#chapter-14--detection-quality) | Detection Quality | **Procedure** | False-positive tuning, allowlists, createEvents() testing, ATT&CK mappings |
+| [Ch 15](#chapter-15--cross-platform-detection-scenarios) | Cross-Platform Detection Scenarios | **Reference** | 10 patterns in CQL, YARA-L, and SPL |
 
 </details>
 
@@ -4739,12 +4760,150 @@ labs/
 5. Inspect query performance in LogScale UI (Query Jobs)
 6. Adapt to your own lab only after validating expected output
 
+---
+
+# Chapter 15 — Cross-Platform Detection Scenarios
+
+**Part:** IV — Detection & Hunting Patterns  
+**Type:** Reference
+
+**Why this exists:** The same detection logic can be written in CQL, YARA-L, and SPL. This chapter shows all ten detection patterns side-by-side so you can translate between platforms and understand which tool is best for each scenario.
+
+**What it is:** Ten detection scenarios (allowlist/denylist, IOC matching, time-series charts, threshold/burst, sequence/correlation, baseline/anomaly, geolocation, process lineage, lateral movement, data exfiltration) written in all three query languages against the same sample events.
+
+**How to use it:** Read the scenario, understand the question, then see how each platform expresses it. Use this as a reference when translating detections between platforms.
+
+**What can go wrong:** Each platform has different syntax, function names, and limitations. A direct line-by-line translation may not work — you must adapt to each platform's capabilities and limitations.
+
+---
+
+### Pattern 1 — Allowlist / Denylist Filtering
+
+**Question:** Block known-bad IPs and allow known-good service accounts.
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `match(file="denylist.csv", column="ip", field=src_ip, strict=false)` + `not(field=*)` for allowlist |
+| **YARA-L** | `re.capture(...)` + `not($ip in %denylist)` |
+| **SPL** | `| lookup denylist.csv ip AS src_ip OUTPUT threat_type \| where isnull(threat_type)` |
+
+---
+
+### Pattern 2 — IOC Matching (Threat Intelligence)
+
+**Question:** Match event fields against threat-intel indicators (IPs, domains, file hashes).
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `match(file="ioc_feed.csv", column="indicator", field=RemoteAddressIP4, include=["threat_type"], strict=false)` |
+| **YARA-L** | `$e.target.ip in %threat_intel_ips` |
+| **SPL** | `| lookup ioc_feed.csv indicator AS dest_ip OUTPUT threat_type \| where isnull(threat_type) == false` |
+
+---
+
+### Pattern 3 — Time Series Graphs & Charts
+
+**Question:** Plot event counts over time buckets.
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `timeChart(span=5m, function=count(), series=User, timezone=UTC)` |
+| **YARA-L** | `match: $user by 5m` + `outcome: $failures = count_distinct(metadata.id)` |
+| **SPL** | `bin _time span=5m \| stats count() AS failures BY _time, user` |
+
+---
+
+### Pattern 4 — Threshold / Burst Detection
+
+**Question:** Fire when N events occur within a time window, grouped by a key.
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `groupBy([User], function=[count(as=failures)], limit=10000) \| failures >= 5` |
+| **YARA-L** | `match: $user over 10m` + `condition: #fail >= 5` |
+| **SPL** | `stats count() AS failures BY user \| where failures >= 5` |
+
+---
+
+### Pattern 5 — Sequence / Correlation (A → B)
+
+**Question:** Detect event A followed by event B within a time window, linked by a shared key.
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `defineTable()` + `match(table=...)` with timestamp comparison |
+| **YARA-L** | Separate event roles (`$write`, `$grant`) + `match: $bucket_path over 30m after $write` |
+| **SPL** | `transaction bucket_path maxspan=30m startswith="..." endswith="..."` |
+
+---
+
+### Pattern 6 — Baseline / Anomaly Detection
+
+**Question:** Compare current activity to historical baseline.
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `timeChart()` + `streamstats` + `eventstats` |
+| **YARA-L** | `metrics.*` functions (e.g., `metrics.auth_attempts_success`) in Search |
+| **SPL** | `eventstats avg(hourly_count) AS baseline_avg BY user \| where hourly_count > (baseline_avg * 2)` |
+
+---
+
+### Pattern 7 — Geolocation & IP Intelligence
+
+**Question:** Flag connections from unexpected countries or networks.
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `ipLocation(RemoteAddressIP4)` + `not(cidr(...))` |
+| **YARA-L** | `net.ip_in_range_cidr($e.principal.ip, "10.0.0.0/8")` + reference list |
+| **SPL** | `lookup geo_ips.csv ip AS dest_ip OUTPUT country, asn` + `cidrmatch()` |
+
+---
+
+### Pattern 8 — Process Lineage (Parent-Child)
+
+**Question:** Trace a process tree: parent launched child.
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `selfJoinFilter(field=ProcessId, where=[...])` |
+| **YARA-L** | Separate event roles (`$parent`, `$child`) linked by PID over time window |
+| **SPL** | `autoregress process_name AS parent_name \| where parent_pid = ProcessId` |
+
+---
+
+### Pattern 9 — Lateral Movement
+
+**Question:** Detect account authenticating to unusual host.
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `defineTable(name="user_host_baseline", ...)` + `match()` |
+| **YARA-L** | `not($host in %user_baseline_hosts[$user])` per-user reference list |
+| **SPL** | `stats values(dest) AS hosts BY user` + `lookup user_host_baseline.csv` |
+
+---
+
+### Pattern 10 — Data Exfiltration
+
+**Question:** Detect large outbound data transfers.
+
+| Platform | Query |
+|----------|-------|
+| **CQL** | `timeChart(span=1h, function=sum(BytesOut), series=User) \| sum > (baseline_avg * 5)` |
+| **YARA-L** | `outcome: $outbound_bytes = sum($e.network.sent_bytes)` + threshold condition |
+| **SPL** | `stats sum(bytes_out) AS total_out BY user \| where total_out > 10000000` |
+
+---
+
 ## Version History
 
 | Version | Date | Changes |
 |---------|------|---------|
 | 1.0 | 19 November 2026 | Initial release: 14 chapters, function reference, MITRE ATT&CK mapping, common detection patterns, labs structure |
 | 1.1 | 13 December 2026 | Fixed CQL example syntax (in() function, field-exists checks), added CONTRIBUTING.md, added labs/ with createEvents()-based examples |
+| 1.2 | 13 December 2026 | Added Chapters 10-14: Falcon Platform Context, Falcon Event Catalog, Getting Data In & Parsing, Alerts & Scheduled Searches, Detection Quality; added Chapter 15: Cross-Platform Detection Scenarios |
 
 **Tested on:** Falcon LogScale Cloud / Self-Hosted (latest, as of 13 December 2026)
 
