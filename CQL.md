@@ -41,17 +41,6 @@
 |---------|-------|------|------------|
 | [Ch 6](#chapter-6--dashboards-widgets--visualization) | Dashboards | **Procedure** | 11 widget types, parameters, sharing, best practices |
 
-### Part V — Correlation & Joins
-| Chapter | Title | Type | Key Topics |
-|---------|-------|------|------------|
-| [Ch 5](#chapter-5--joins-lookups--multi-event-correlation) | Joins & Lookups | **Procedure** | join, selfJoin, defineTable+match, readFile — decision guide with 200k limit |
-| [Ch 9](#chapter-9--correlating-events-joins-self-joins-lookups) | Correlating Events | **Worked Example** | join, selfJoin, defineTable+match, readFile, process trees, sessionization |
-
-### Part VI — Dashboards & Visualization
-| Chapter | Title | Type | Key Topics |
-|---------|-------|------|------------|
-| [Ch 6](#chapter-6--dashboards-widgets--visualization) | Dashboards | **Procedure** | 11 widget types, parameters, sharing, best practices |
-
 ### Part VII — Performance & Optimization
 | Chapter | Title | Type | Key Topics |
 |---------|-------|------|------------|
